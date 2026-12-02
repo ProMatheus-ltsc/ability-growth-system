@@ -6,6 +6,16 @@
 
 ---
 
+## 接口文档与数据模型
+
+| 文档 | 内容 |
+|---|---|
+| [docs/API.md](docs/API.md) | 接口端点清单：认证、数据表通用 CRUD、统计、备份，含入参与响应字段 |
+| [docs/ER.md](docs/ER.md) | 数据表 ER 图（Mermaid）+ 字段清单，覆盖各学段业务表 |
+
+数据落库为 Cloudflare D1（`ability_growth`），共 27 个 store 共用同一套
+`(workspace, id, updated_at, data)` 表结构。两份文档均由源码自动提取生成，与代码同步维护。
+
 ## 技术栈
 
 | 类别 | 选型 |
