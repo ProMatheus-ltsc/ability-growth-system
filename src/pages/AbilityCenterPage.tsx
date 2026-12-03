@@ -30,6 +30,8 @@ import {
   DEFAULT_TIME_WINDOW,
   filterByWindow,
   TIME_WINDOW_LABEL,
+  toLocalDateISO,
+  windowStartDate,
   withWindowLabel,
   type TimeWindow,
 } from '../services/timeWindow';
@@ -86,6 +88,21 @@ export function AbilityCenterPage() {
   const [subject, setSubject] = useState<Subject>(prefs.subjects[0] ?? 'math');
   // 统一时间窗口（验收缺陷 #6）：全站同一套 TimeWindow，指标标题自动带窗口
   const [windowKey, setWindowKey] = useState<TimeWindow>(DEFAULT_TIME_WINDOW);
+
+  /**
+   * 能力快照也按窗口过滤（2026-12-03）：
+   * buildRadarSlices 优先用 abilities 快照分数，而快照此前不受时间窗控制，
+   * 导致用户切换「近 7/30/90 天」时雷达图分数不变。
+   * 快照的窗口字段是 evaluationTime，不是 date，因此单独过滤。
+   */
+  const windowedAbilities = useMemo(() => {
+    const start = windowStartDate(windowKey);
+    if (!start) return abilities;
+    return abilities.filter((a) => {
+      const t = String(a.evaluationTime || '').slice(0, 10);
+      return t >= start && t <= toLocalDateISO();
+    });
+  }, [abilities, windowKey]);
 
   useEffect(() => {
     void findTrainingsByStudent(prefs.currentStudentId).then(setTrainings);
@@ -155,8 +172,8 @@ export function AbilityCenterPage() {
   );
 
   const radarSlices = useMemo(
-    () => buildRadarSlices(windowedTrainings, abilities, prefs.gradeLevel, subject, targetScore),
-    [windowedTrainings, abilities, prefs.gradeLevel, subject, targetScore],
+    () => buildRadarSlices(windowedTrainings, windowedAbilities, prefs.gradeLevel, subject, targetScore),
+    [windowedTrainings, windowedAbilities, prefs.gradeLevel, subject, targetScore],
   );
 
   const growth = useMemo(
