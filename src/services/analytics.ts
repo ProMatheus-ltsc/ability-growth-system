@@ -1400,21 +1400,26 @@ export function buildRadarSlices(
   }
 
   return dims.map((dim) => {
-    const relatedSnapshots = Array.from(abilityByPath.values()).filter((a) =>
-      dim.modules.some((m) => pathBelongsToModule(a.abilityPath, m, subject, gradeLevel)),
+    // 口径（2026-12-03 调整）：优先用窗口内训练记录算真实正确率，
+    // 能力快照只在完全没有训练记录时兜底。
+    // 原因：快照是人工/系统评估值，与用户在「各模块正确率」卡看到的数字口径不同，
+    // 两处对同一模块给出不同分数会让雷达图显得「对不上」。
+    const moduleRecs = scoped.filter(
+      (r) => dim.modules.some((m) => normalizeModule(r.module, subject, gradeLevel) === m),
     );
+    const q = moduleRecs.reduce((s, r) => s + questionCountOf(r), 0);
+    const err = moduleRecs.reduce((s, r) => s + errorCountOf(r), 0);
     let score = 0;
-    if (relatedSnapshots.length > 0) {
-      score = Math.round(
-        relatedSnapshots.reduce((s, a) => s + a.score, 0) / relatedSnapshots.length,
-      );
+    if (q > 0) {
+      score = Math.round(((q - err) / q) * 100);
     } else {
-      const moduleRecs = scoped.filter(
-        (r) => dim.modules.some((m) => normalizeModule(r.module, subject, gradeLevel) === m),
+      const relatedSnapshots = Array.from(abilityByPath.values()).filter((a) =>
+        dim.modules.some((m) => pathBelongsToModule(a.abilityPath, m, subject, gradeLevel)),
       );
-      const q = moduleRecs.reduce((s, r) => s + questionCountOf(r), 0);
-      const err = moduleRecs.reduce((s, r) => s + errorCountOf(r), 0);
-      score = q === 0 ? 50 : Math.round(((q - err) / q) * 100);
+      score =
+        relatedSnapshots.length > 0
+          ? Math.round(relatedSnapshots.reduce((s, a) => s + a.score, 0) / relatedSnapshots.length)
+          : 50;
     }
     return {
       key: dim.key,

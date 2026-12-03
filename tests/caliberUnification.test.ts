@@ -29,8 +29,8 @@ describe('口径统一 · 掌握度 / 目标 / 时间窗口', () => {
     expect(computeMasteryScore(0.8, null)).toBe(80);
   });
 
-  it('时间窗口默认近 30 天，标题自动带窗口', () => {
-    expect(DEFAULT_TIME_WINDOW).toBe('30d');
+  it('时间窗口默认近 90 天，标题自动带窗口', () => {
+    expect(DEFAULT_TIME_WINDOW).toBe('90d');
     expect(windowStartDate('30d', '2026-11-09')).toBe('2026-10-10');
     expect(windowStartDate('all', '2026-11-09')).toBeNull();
     expect(withWindowLabel('模块正确率', '7d')).toBe('模块正确率（近 7 天）');
