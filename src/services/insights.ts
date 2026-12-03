@@ -156,7 +156,7 @@ export function forecastGrowth(records: TrainingRecord[], subject: Subject, targ
       const ue = unfamiliar.reduce((s, r) => s + r.errorCount, 0);
       const correctRate = q === 0 ? 0 : (q - e) / q;
       const unfamiliarRate = uq === 0 ? null : (uq - ue) / uq;
-      return computeMasteryScore(correctRate, unfamiliarRate);
+      return computeMasteryScore(correctRate, unfamiliarRate, uq);
     });
 
   if (weeks.length < 2) {

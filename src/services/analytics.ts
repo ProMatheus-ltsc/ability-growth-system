@@ -66,13 +66,25 @@ import {
 export function computeMasteryScore(
   correctRate: number,
   unfamiliarCorrectRate: number | null,
+  /** 陌生题样本量；样本不足时不给陌生题 0.7 权重，避免小样本噪声主导掌握度 */
+  unfamiliarSampleSize?: number,
 ): number {
+  // 2026-12-03：陌生题样本过小时（默认 <50 题）退化为整体正确率。
+  // 实测用户 940 题里只有 39 道陌生题（4.1%），却占 0.7 权重，
+  // 导致 33% 的陌生题正确率把 68% 的整体正确率压成 44%。
+  const minSample = MIN_UNFAMILIAR_SAMPLE;
+  const usable =
+    unfamiliarCorrectRate !== null &&
+    (unfamiliarSampleSize === undefined || unfamiliarSampleSize >= minSample);
   return Math.round(
-    unfamiliarCorrectRate === null
-      ? correctRate * 100
-      : (unfamiliarCorrectRate * 0.7 + correctRate * 0.3) * 100,
+    usable
+      ? (unfamiliarCorrectRate! * 0.7 + correctRate * 0.3) * 100
+      : correctRate * 100,
   );
 }
+
+/** 陌生题参与加权所需的最小样本量（题数） */
+export const MIN_UNFAMILIAR_SAMPLE = 50;
 
 /**
  * 一组记录的统一掌握度（0-100）。
@@ -87,7 +99,7 @@ export function pooledMasteryScore(records: TrainingRecord[]): number {
   const unfamiliar = measured.filter((r) => r.isUnfamiliar);
   const uq = unfamiliar.reduce((s, r) => s + questionCountOf(r), 0);
   const uerr = unfamiliar.reduce((s, r) => s + errorCountOf(r), 0);
-  return computeMasteryScore(correctRate, uq === 0 ? null : (uq - uerr) / uq);
+  return computeMasteryScore(correctRate, uq === 0 ? null : (uq - uerr) / uq, uq);
 }
 
 export interface SubjectStats {
@@ -128,8 +140,8 @@ export function aggregateBySubject(rawRecords: TrainingRecord[]): SubjectStats[]
     const unfamiliarQ = unfamiliar.reduce((s, r) => s + questionCountOf(r), 0);
     const unfamiliarErr = unfamiliar.reduce((s, r) => s + errorCountOf(r), 0);
     const unfamiliarCorrectRate = unfamiliarQ === 0 ? null : (unfamiliarQ - unfamiliarErr) / unfamiliarQ;
-    // 掌握度评分:陌生题占主导 (0.7),缺失时退化为整体正确率 (0.3 权重也归给整体)
-    const masteryScore = computeMasteryScore(correctRate, unfamiliarCorrectRate);
+    // 掌握度评分:陌生题占主导 (0.7)，但样本 <50 题时退化为整体正确率，避免小样本噪声
+    const masteryScore = computeMasteryScore(correctRate, unfamiliarCorrectRate, unfamiliarQ);
 
     const errorCounter = new Map<ErrorCategory, number>();
     for (const r of list) {
