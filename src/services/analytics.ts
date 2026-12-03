@@ -231,13 +231,33 @@ function groupByAttempt(records: TrainingRecord[]): TrainingRecord[][] {
  * - 否则取独立记录（practice / review）。
  * 标签行（`label`）在任何情况下都不进入题量求和：粉笔标签是一题多标签的再切分，
  * 实测一张 130 题卷的标签题量和为 330，直接相加会虚增。
+ *
+ * `includeModuleDetails`（2026-12-04）：
+ * 默认 false，保持题量口径（整卷行 130 题不拆）。
+ * 传 true 时，对有整卷行且模块行加总恰好等于整卷题量的作答树，
+ * 额外把模块行一并返回，供「按模块拆分」的下游使用。
+ * 之所以要求「加总相等」再展开：只有粉笔同步出来的完整模块明细才满足，
+ * 手工补录缺模块的卷不会因此虚增题量。
  */
-export function selectAggregationRecords(records: TrainingRecord[]): TrainingRecord[] {
+export function selectAggregationRecords(
+  records: TrainingRecord[],
+  options?: { includeModuleDetails?: boolean },
+): TrainingRecord[] {
+  const includeDetails = options?.includeModuleDetails === true;
   const selected: TrainingRecord[] = [];
   for (const group of groupByAttempt(selectValidRecords(records))) {
     const exams = group.filter((r) => resolveTrainingKind(r) === 'exam');
     if (exams.length > 0) {
       selected.push(...exams);
+      if (includeDetails) {
+        const modules = group.filter((r) => resolveTrainingKind(r) === 'module');
+        if (modules.length > 0) {
+          const examQ = exams.reduce((s, r) => s + questionCountOf(r), 0);
+          const moduleQ = modules.reduce((s, r) => s + questionCountOf(r), 0);
+          // 仅当模块加总与整卷题量一致才展开，避免重复计数
+          if (examQ > 0 && moduleQ === examQ) selected.push(...modules);
+        }
+      }
       continue;
     }
     const modules = group.filter((r) => resolveTrainingKind(r) === 'module');

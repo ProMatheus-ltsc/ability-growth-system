@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import {
   aggregateBySubject,
   resolveExamModuleBreakdown,
@@ -114,5 +114,42 @@ describe('测验诊断投影：模块行优先，快照兜底', () => {
   it('既无模块行也无快照时返回空数组，页面可直接渲染', () => {
     expect(resolveExamModuleBreakdown([], examId)).toEqual([]);
     expect(resolveExamModuleBreakdown([], examId, undefined)).toEqual([]);
+  });
+});
+
+describe('includeModuleDetails：整卷行 + 完整模块明细同时返回', () => {
+  const base = fullAndModuleTrainings[0];
+
+  it('模块加总等于整卷题量时，一并返回模块行', () => {
+    const records = [
+      { ...base, id: 'e1', attemptId: 'attempt:e1', kind: 'exam' as const, module: '行测整卷', totalQuestions: 30, errorCount: 12 },
+      { ...base, id: 'm1', attemptId: 'attempt:e1', kind: 'module' as const, module: '资料分析', totalQuestions: 15, errorCount: 5 },
+      { ...base, id: 'm2', attemptId: 'attempt:e1', kind: 'module' as const, module: '言语理解', totalQuestions: 15, errorCount: 7 },
+    ];
+    const plain = selectAggregationRecords(records);
+    expect(plain).toHaveLength(1);
+    expect(plain[0].id).toBe('e1');
+
+    const withDetails = selectAggregationRecords(records, { includeModuleDetails: true });
+    expect(withDetails).toHaveLength(3);
+    expect(withDetails.map((r) => r.id)).toContain('m1');
+  });
+
+  it('模块加总不等于整卷题量时不展开，避免虚增', () => {
+    const records = [
+      { ...base, id: 'e2', attemptId: 'attempt:e2', kind: 'exam' as const, module: '行测整卷', totalQuestions: 30, errorCount: 12 },
+      { ...base, id: 'm3', attemptId: 'attempt:e2', kind: 'module' as const, module: '资料分析', totalQuestions: 10, errorCount: 3 },
+    ];
+    expect(selectAggregationRecords(records, { includeModuleDetails: true })).toHaveLength(1);
+  });
+
+  it('题量口径不受影响：aggregateBySubject 仍是整卷题量', () => {
+    const records = [
+      { ...base, id: 'e3', attemptId: 'attempt:e3', kind: 'exam' as const, module: '行测整卷', totalQuestions: 30, errorCount: 12 },
+      { ...base, id: 'm4', attemptId: 'attempt:e3', kind: 'module' as const, module: '资料分析', totalQuestions: 15, errorCount: 5 },
+      { ...base, id: 'm5', attemptId: 'attempt:e3', kind: 'module' as const, module: '言语理解', totalQuestions: 15, errorCount: 7 },
+    ];
+    const stats = aggregateBySubject(records);
+    expect(stats[0].totalQuestions).toBe(30);
   });
 });
