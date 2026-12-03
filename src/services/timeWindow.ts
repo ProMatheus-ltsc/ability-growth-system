@@ -4,7 +4,8 @@
  * 此前工作台用「近 30 天」、能力中心用「全量」、分析页各 Tab 混用不同区间，
  * 导致同一问题在不同页面给出不同数字。现在全站只使用本文件的 TimeWindow：
  * - 组件标题统一用 withWindowLabel() 自动带出窗口，避免「数字有窗口、标题没窗口」；
- * - 默认窗口统一为近 30 天（DEFAULT_TIME_WINDOW），页面可切换但彼此语义一致。
+ * - 默认窗口统一为近 90 天（DEFAULT_TIME_WINDOW，约三个月），页面可切换但彼此语义一致；
+ *   选 90 天是因为公考备考以月为单位进步，30 天会截掉月初基线、看不到提升。
  */
 export type TimeWindow = '7d' | '30d' | '90d' | 'all';
 
@@ -15,8 +16,8 @@ export const TIME_WINDOW_LABEL: Record<TimeWindow, string> = {
   all: '全部时间',
 };
 
-/** 全站默认窗口：近 30 天（原工作台口径，作为统一基准） */
-export const DEFAULT_TIME_WINDOW: TimeWindow = '30d';
+/** 全站默认窗口：近 90 天（约三个月，覆盖一个备考阶段） */
+export const DEFAULT_TIME_WINDOW: TimeWindow = '90d';
 
 /** 本地时区的 yyyy-MM-dd，避免 toISOString 的 UTC 偏移 */
 export function toLocalDateISO(d: Date = new Date()): string {
