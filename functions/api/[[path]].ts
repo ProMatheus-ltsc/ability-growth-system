@@ -404,18 +404,28 @@ export async function ensureSchemaReady(db: D1Database): Promise<void> {
   await initSchema(db);
 }
 
-/** 首次冷启动时补齐 workspace 列与索引；旧同步库数据保留，workspace 默认为空串。 */
-function ensureSchema(db: D1Database): Promise<void> {
-  if (!schemaPromise) {
-    schemaPromise = ensureSchemaReady(db).catch((error) => {
-      schemaPromise = null;
-      throw error;
-    });
-  }
-  return schemaPromise;
-}
+/**
+ * 是否已经确认过表结构（isolate 级，跨请求共享）。
+ *
+ * ⚠️ 这里**只能缓存布尔值，绝不能缓存 Promise**。
+ * Workers 的 `handle_cross_request_promise_resolution`（compatibility_date >= 2024-09-23 默认开启）
+ * 规定：一个 Promise 只能在自己创建它的那个请求里 settle，请求结束后再 settle 会被直接丢弃，
+ * 并报 "This promise was created by a request that has since ended, so it can never settle"。
+ *
+ * 之前这里存的是 `ensureSchemaReady()` 返回的 Promise：第一个请求建表，第二个请求 await 到的
+ * 是**上一个请求的** Promise —— 轻则报上面那条错，重则该请求永远等不到结果（探活/建表卡住、
+ * 或客户端提前断开时尤其明显）。现在只记「已验证通过」这个事实，探活与建表永远在当前请求内完成。
+ */
+let schemaVerified = false;
 
-let schemaPromise: Promise<void> | null = null;
+/** 首次冷启动时补齐 workspace 列与索引；旧同步库数据保留，workspace 默认为空串。 */
+async function ensureSchema(db: D1Database): Promise<void> {
+  // 每个请求只在 handle() 入口调用一次，不需要再做请求内去重
+  if (schemaVerified) return;
+  await ensureSchemaReady(db);
+  // 失败时不置位：下一个请求会重试（与旧行为一致，不把一次抖动固化成永久不可用）
+  schemaVerified = true;
+}
 
 async function initSchema(db: D1Database): Promise<void> {
   for (const store of STORE_NAMES) {
@@ -780,37 +790,41 @@ export async function listStoreWindow(
 // （90+ 次串行 D1 往返）→ 登录/刷新直接撞 30s 客户端超时。
 // 现在改为「按需建表 + 建不出来就降级」，能力缺失不能再拖垮主流程。
 
-let tombstoneTable: Promise<boolean> | null = null;
+/**
+ * 墓碑表状态（isolate 级）：'unknown' 未试过 / 'ready' 可用 / 'missing' 建不出来（降级为无墓碑）。
+ *
+ * ⚠️ 同 schemaVerified：只能存状态，不能存 Promise，否则会跨请求复用上一个请求的 Promise，
+ * 触发 handle_cross_request_promise_resolution 的 "can never settle"。
+ */
+let tombstoneState: 'unknown' | 'ready' | 'missing' = 'unknown';
 
 /** 按需建墓碑表（每个 isolate 只试一次；失败降级为「无墓碑」） */
-function ensureTombstoneTable(db: D1Database): Promise<boolean> {
-  if (!tombstoneTable) {
-    tombstoneTable = (async () => {
-      try {
-        await db
-          .prepare(
-            `CREATE TABLE IF NOT EXISTS store_deletions (
-              workspace TEXT NOT NULL,
-              store TEXT NOT NULL,
-              id TEXT NOT NULL,
-              deleted_at TEXT NOT NULL,
-              PRIMARY KEY (workspace, store, id)
-            )`,
-          )
-          .run();
-        await db
-          .prepare(
-            'CREATE INDEX IF NOT EXISTS idx_store_deletions_ws_store_time ON store_deletions(workspace, store, deleted_at)',
-          )
-          .run();
-        return true;
-      } catch {
-        // 建不出来就退回「全量读」语义，绝不能因此让请求变慢或失败
-        return false;
-      }
-    })().catch(() => false);
+async function ensureTombstoneTable(db: D1Database): Promise<boolean> {
+  if (tombstoneState !== 'unknown') return tombstoneState === 'ready';
+  try {
+    await db
+      .prepare(
+        `CREATE TABLE IF NOT EXISTS store_deletions (
+          workspace TEXT NOT NULL,
+          store TEXT NOT NULL,
+          id TEXT NOT NULL,
+          deleted_at TEXT NOT NULL,
+          PRIMARY KEY (workspace, store, id)
+        )`,
+      )
+      .run();
+    await db
+      .prepare(
+        'CREATE INDEX IF NOT EXISTS idx_store_deletions_ws_store_time ON store_deletions(workspace, store, deleted_at)',
+      )
+      .run();
+    tombstoneState = 'ready';
+    return true;
+  } catch {
+    // 建不出来就退回「全量读」语义，绝不能因此让请求变慢或失败
+    tombstoneState = 'missing';
+    return false;
   }
-  return tombstoneTable;
 }
 
 /** 清空/重建标记（墓碑 id，见 src/services/syncMirror.ts） */
