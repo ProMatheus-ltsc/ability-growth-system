@@ -24,8 +24,12 @@ export function StudentsPage() {
   const [showForm, setShowForm] = useState(false);
 
   const refresh = useCallback(async () => {
-    setStudents(await getAllRecords('students'));
-  }, []);
+    // 只列教师自己学段的学生（2026-12-05）：
+    // 此前取全量，初中老师的学生管理里会混进成年人/公考的学生，
+    // 还能把别人的学生设为「当前工作学生」，直接把班级数据切到别的学段。
+    const list = await getAllRecords('students');
+    setStudents(list.filter((s) => s.gradeLevel === prefs.gradeLevel));
+  }, [prefs.gradeLevel]);
 
   useEffect(() => {
     void refresh();
@@ -222,7 +226,10 @@ function StudentForm({
 }) {
   const [name, setName] = useState('');
   const [contact, setContact] = useState('');
-  const [gradeLevel, setGradeLevel] = useState<GradeLevel>('adult');
+  // 默认沿用教师自己的学段（2026-12-05）：初中老师新建学生时
+  // 不该默认落到「成年人/公考」，否则一保存就产生跨学段数据。
+  const { prefs } = useAppSession();
+  const [gradeLevel, setGradeLevel] = useState<GradeLevel>(prefs.gradeLevel);
   const [grade, setGrade] = useState('');
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [stage, setStage] = useState<StudentProfile['stage']>('foundation');
@@ -301,7 +308,12 @@ function StudentForm({
           <div>
             <label className="label">学段 ★</label>
             <div className="grid grid-cols-4 gap-2">
-              {(Object.keys(GRADE_LEVEL_LABEL) as GradeLevel[]).map((g) => (
+              {/*
+                只能建自己学段的学生（2026-12-05）：
+                教师账号的学段由 profile 固定，放开跨学段新建会让班级统计、
+                学段筛选与预警全部错位，因此这里锁死为教师所属学段。
+              */}
+              {([prefs.gradeLevel] as GradeLevel[]).map((g) => (
                 <button
                   key={g}
                   className={`px-2 py-1.5 rounded border text-sm ${
