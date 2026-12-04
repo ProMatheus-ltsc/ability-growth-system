@@ -248,16 +248,17 @@ export function buildTeacherGroups(v: Visibility): NavGroup[] {
       ],
     },
   ];
-  // 教师端：不按教师自身学段过滤公考板块（可能同时带不同学段学生），全量展示并标注
+  // 教师端：不按教师自身学段过滤公考板块（可能同时带不同学段学生），全量展示并标注。
+  // 注：「报考信息」按科目填目标分与考试时间，任何学段都用得上，不再加「（公考）」限定。
   return groups.map((group) => {
     if (group.key === 'subject') {
-      return { ...group, label: '学科专项（公考）', visible: true };
+      return { ...group, label: '学科专项', visible: true };
     }
     if (group.key === 'planning') {
       return {
         ...group,
         children: group.children?.map((child) =>
-          child.to === '/registrations' ? { ...child, label: '报考信息（公考）', visible: true } : child,
+          child.to === '/registrations' ? { ...child, label: '报考信息', visible: true } : child,
         ),
       };
     }

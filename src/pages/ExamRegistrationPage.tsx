@@ -120,6 +120,7 @@ export function ExamRegistrationPage() {
           subjects={subjects}
           initial={editing}
           studentId={prefs.currentStudentId}
+          isPublicExam={prefs.gradeLevel === 'adult'}
           onClose={() => setShowForm(false)}
           onSaved={() => {
             setShowForm(false);
@@ -143,12 +144,15 @@ function RegForm({
   subjects,
   initial,
   studentId,
+  isPublicExam,
   onClose,
   onSaved,
 }: {
   subjects: Subject[];
   initial: ExamRegistration | null;
   studentId?: string;
+  /** 成年人/公考学段才写 examType（国考/省考等卷种），K12 学段没有这个概念 */
+  isPublicExam: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -222,7 +226,12 @@ function RegForm({
       studentId: studentId ?? initial?.studentId,
       // 存储层这两个字段必填；岗位名留空时用中性默认值（页面显示「未填写」）
       postName: postName.trim() || '报考信息',
-      examType: initial?.examType ?? 'national',
+      /*
+        examType 是「国考/省考/选调…」这类公考卷种（2026-12-05）：
+        报考信息本身按科目填目标分与考试时间，非公考学段（小学/初中/高中）也用它，
+        因此只在成年人/公考学段写入卷种，避免给 K12 记录塞一个无意义的 'national'。
+      */
+      examType: isPublicExam ? (initial?.examType ?? 'national') : (initial?.examType as ExamRegistration['examType']),
       // 顶层考试时间取最早一场，兼容仍要读顶层 examDate 的旧逻辑
       examDate: dates[0] ?? initial?.examDate ?? '',
       subjectPlans: plans,

@@ -33,13 +33,17 @@ describe('学段隔离：公考专属板块导航', () => {
     expect(links).toContain('/registrations');
   });
 
-  it('教师端不按自身学段过滤公考板块，并标注公考', () => {
+  it('教师端不按自身学段过滤公考板块（标签不带公考限定）', () => {
     const juniorView = buildTeacherGroups(MODULE_VISIBILITY.junior);
     const links = collectLinks(juniorView);
     expect(links).toContain('/subjective');
     expect(links).toContain('/interview');
     expect(links).toContain('/registrations');
     const subject = juniorView.find((g) => g.key === 'subject');
-    expect(subject?.label).toBe('学科专项（公考）');
+    // 2026-12-05：报考信息/学科专项按科目通用，不再加「（公考）」限定
+    expect(subject?.label).toBe('学科专项');
+    const planning = juniorView.find((g) => g.key === 'planning');
+    const reg = planning?.children?.find((c) => c.to === '/registrations');
+    expect(reg?.label).toBe('报考信息');
   });
 });
