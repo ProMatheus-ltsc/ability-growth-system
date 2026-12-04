@@ -256,19 +256,25 @@ function RegForm({
           科目来自「设置 → 学科」，本页不重复选择。
         </div>
 
-        {/* 岗位名称：用于日历/时间线的节点标签，留空显示为「报考信息」 */}
-        <div className="mb-4">
-          <label className="label">岗位名称</label>
-          <input
-            className="input"
-            value={postName}
-            onChange={(e) => setPostName(e.target.value)}
-            placeholder="例如：广州市南沙区发展和改革局 · 一级科员"
-          />
-          <p className="text-xs text-slate-400 mt-1">
-            日历与时间线上的节点会带上这个名字，填「单位 + 职位」最好认。
-          </p>
-        </div>
+        {/*
+          岗位名称与报考流程节点是公考专属（2026-12-05）：
+          K12（小学/初中/高中）没有「岗位」也没有「报名/缴费/准考证打印」，
+          这些字段对老师和家长只会造成困扰，按学段整块隐藏。
+        */}
+        {isPublicExam && (
+          <div className="mb-4">
+            <label className="label">岗位名称</label>
+            <input
+              className="input"
+              value={postName}
+              onChange={(e) => setPostName(e.target.value)}
+              placeholder="例如：广州市南沙区发展和改革局 · 一级科员"
+            />
+            <p className="text-xs text-slate-400 mt-1">
+              日历与时间线上的节点会带上这个名字，填「单位 + 职位」最好认。
+            </p>
+          </div>
+        )}
 
         {legacy?.targetScore !== undefined && (
           <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-700 mb-4">
@@ -307,29 +313,31 @@ function RegForm({
           ))}
         </div>
 
-        {/* 报考流程时间节点：填了哪个就在日历上生成对应节点，全不填不影响 */}
-        <div className="mt-4 rounded-xl border border-slate-200 p-3">
-          <div className="text-sm font-semibold text-slate-800 mb-1">报考流程时间节点</div>
-          <p className="text-xs text-slate-400 mb-3">
-            填了就会出现在日历的「关键节点」里；截止类（报名/缴费）带 * 提醒别错过。
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {REGISTRATION_TIMELINE_LABEL.map(({ key, label, isDeadline }) => (
-              <div key={key}>
-                <label className="label">
-                  {label}
-                  {isDeadline && <span className="text-red-500 ml-1">*</span>}
-                </label>
-                <input
-                  className="input"
-                  type="date"
-                  value={timeline[key] ?? ''}
-                  onChange={(e) => updateTimeline(key, e.target.value)}
-                />
-              </div>
-            ))}
+        {/* 报考流程时间节点（公考专属）：填了哪个就在日历上生成对应节点，全不填不影响 */}
+        {isPublicExam && (
+          <div className="mt-4 rounded-xl border border-slate-200 p-3">
+            <div className="text-sm font-semibold text-slate-800 mb-1">报考流程时间节点</div>
+            <p className="text-xs text-slate-400 mb-3">
+              填了就会出现在日历的「关键节点」里；截止类（报名/缴费）带 * 提醒别错过。
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {REGISTRATION_TIMELINE_LABEL.map(({ key, label, isDeadline }) => (
+                <div key={key}>
+                  <label className="label">
+                    {label}
+                    {isDeadline && <span className="text-red-500 ml-1">*</span>}
+                  </label>
+                  <input
+                    className="input"
+                    type="date"
+                    value={timeline[key] ?? ''}
+                    onChange={(e) => updateTimeline(key, e.target.value)}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="flex justify-end gap-2 mt-4">
           <button className="btn-secondary" onClick={onClose}>取消</button>
