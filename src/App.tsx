@@ -355,8 +355,16 @@ function AuthenticatedApp({ onLogout }: { onLogout: () => void }) {
       <ToastContainer />
       {/* 学段/学生切换时整棵路由重挂载，避免页面级缓存继续展示上一学段的数据 */}
       <Routes key={`${prefs.gradeLevel}:${prefs.currentStudentId ?? ''}`}>
-        {/* 公共路由 */}
-        <Route path="/" element={<DashboardPage />} />
+        {/*
+          首页按角色分发（2026-12-05）：
+          教师进首页应是班级总览，而不是学生视角的「今日工作台」——
+          此前两种角色共用 DashboardPage，教师会看到某个学生的训练/薄弱点/能力记录，
+          既是数据串味，也让教师端没有真正的落地页。
+        */}
+        <Route
+          path="/"
+          element={prefs.role === 'teacher' ? <ClassOverviewPage /> : <DashboardPage />}
+        />
         <Route path="/trainings" element={<TrainingsPage />} />
         <Route path="/abilities" element={<AbilityCenterPage />} />
         <Route path="/problems" element={<ProblemCenterPage />} />
