@@ -17,6 +17,7 @@ import type {
   AbilityRadarSlice,
 } from '../../domain/types';
 import { GRADE_LEVEL_LABEL, SUBJECT_LABEL, SUBJECT_MATRIX } from '../../domain/types';
+import { useAppSession } from '../../hooks/useAppSession';
 
 interface StudentRollup {
   student: StudentProfile;
@@ -27,19 +28,28 @@ interface StudentRollup {
 }
 
 export function ClassOverviewPage() {
+  const { prefs } = useAppSession();
   const [rollups, setRollups] = useState<StudentRollup[]>([]);
   const [warnings, setWarnings] = useState<WarningItem[]>([]);
-  const [gradeFilter, setGradeFilter] = useState<GradeLevel | 'all'>('all');
+  /**
+   * 默认只看「教师自己的学段」（2026-12-05）：
+   * 此前默认 'all'，初中老师会看到学段筛选里挂着成年人/公考的学生，
+   * 班级总数、平均掌握度、雷达、学生一览全都被别的学段污染。
+   */
+  const [gradeFilter, setGradeFilter] = useState<GradeLevel | 'all'>(prefs.gradeLevel);
   const [allTrainings, setAllTrainings] = useState<TrainingRecord[]>([]);
 
   useEffect(() => {
     (async () => {
       const list = await getAllRecords('students');
+      // 只统计教师自己学段的学生（2026-12-05）：否则会去读别的学段学生的
+      // 训练/缺口，既多打请求，也让「全班」统计口径含别人的数据。
+      const scopedStudents = list.filter((s) => s.gradeLevel === prefs.gradeLevel);
       const rollupList: StudentRollup[] = [];
       const allWarnings: WarningItem[] = [];
       const trainingsAll: TrainingRecord[] = [];
       const allGaps: AbilityGap[] = [];
-      for (const s of list) {
+      for (const s of scopedStudents) {
         const [tr, g] = await Promise.all([findTrainingsByStudent(s.id), findGaps(s.id)]);
         trainingsAll.push(...tr);
         allGaps.push(...g);
@@ -56,10 +66,10 @@ export function ClassOverviewPage() {
       }
       setRollups(rollupList);
       setAllTrainings(trainingsAll);
-      allWarnings.push(...computeWarnings(list, trainingsAll, allGaps));
+      allWarnings.push(...computeWarnings(scopedStudents, trainingsAll, allGaps));
       setWarnings(allWarnings);
     })();
-  }, []);
+  }, [prefs.gradeLevel]);
 
   const filtered = useMemo(
     () => (gradeFilter === 'all' ? rollups : rollups.filter((r) => r.student.gradeLevel === gradeFilter)),
@@ -105,16 +115,15 @@ export function ClassOverviewPage() {
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-slate-500">学段筛选:</span>
-        <button
-          className={`px-2 py-1 rounded ${gradeFilter === 'all' ? 'bg-blue-100 text-blue-700' : 'hover:bg-slate-100'}`}
-          onClick={() => setGradeFilter('all')}
-        >
-          全部
-        </button>
-        {(Object.keys(GRADE_LEVEL_LABEL) as GradeLevel[]).map((g) => (
+        {/*
+          只列教师自己所属的学段（2026-12-05）：
+          一个初中老师没有高中/成人学生，把其他学段放进筛选器只会让人误点。
+          顶部教师身份已由 profile 固定学段，这里不再提供「全部」。
+        */}
+        {[prefs.gradeLevel].map((g) => (
           <button
             key={g}
-            className={`px-2 py-1 rounded ${gradeFilter === g ? 'bg-blue-100 text-blue-700' : 'hover:bg-slate-100'}`}
+            className="px-2 py-1 rounded bg-blue-100 text-blue-700"
             onClick={() => setGradeFilter(g)}
           >
             {GRADE_LEVEL_LABEL[g]}
